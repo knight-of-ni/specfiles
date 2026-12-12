@@ -1,6 +1,14 @@
+%if 0%{?fedora} >= 42 || 0%{?rhel} >= 11
+%global tracker localsearch
+%global trackerdevel tinysparql-devel
+%else
+%global tracker tracker3
+%global trackerdevel tracker3-devel
+%endif
+
 Name:              netatalk
 Epoch:             5
-Version:           4.4.1
+Version:           4.6.2
 Release:           1%{?dist}
 Summary:           Open Source Apple Filing Protocol(AFP) File Server
 # Automatically converted from old format: GPL+ and GPLv2 and GPLv2+ and LGPLv2+ and BSD and FSFUL and MIT - review is highly recommended.
@@ -10,21 +18,25 @@ URL:               http://netatalk.sourceforge.net
 Source0:           https://download.sourceforge.net/netatalk/netatalk-%{version}.tar.xz
 Source1:           netatalk.pam-system-auth
 
-Patch0:            netatalk-AfpErr2name.patch
-
 # Per i686 leaf package policy 
 # https://fedoraproject.org/wiki/Changes/EncourageI686LeafRemoval
 ExcludeArch: %{ix86}
 
 BuildRequires:     avahi-devel
 BuildRequires:     bison
+BuildRequires:     bstring-devel
 BuildRequires:     coreutils
 BuildRequires:     cracklib-devel
+BuildRequires:     cups-devel
 BuildRequires:     dbus-devel
 BuildRequires:     dbus-glib-devel
+BuildRequires:     dconf-devel
+BuildRequires:     file-devel
 BuildRequires:     findutils
 BuildRequires:     flex
 BuildRequires:     gcc
+#needed for xapian support
+BuildRequires:     gcc-c++
 BuildRequires:     grep
 BuildRequires:     iniparser-devel
 BuildRequires:     krb5-devel
@@ -52,9 +64,14 @@ BuildRequires:     rpm
 BuildRequires:     sed
 BuildRequires:     systemd
 BuildRequires:     systemtap-sdt-devel
-BuildRequires:     localsearch
-BuildRequires:     tinysparql-devel
-BuildRequires:     cups-devel
+BuildRequires:     systemtap-sdt-dtrace
+BuildRequires:     %{tracker}
+BuildRequires:     %{trackerdevel}
+BuildRequires:     xapian-core-devel
+# Needed for tests
+BuildRequires:     perl(FindBin)
+BuildRequires:     perl(lib)
+BuildRequires:     perl(Test::More)
 
 Requires:     dconf
 Requires:     python3-dbus
@@ -76,7 +93,6 @@ are also included:
  * afpstats    - inquire AFP server usage stats
  * asip-status - inquire AFP server capabilities
  * dbd         - CNID database maintenance
- * macusers    - list connected AFP server users
 
 %package        devel
 Summary:        Development files for %{name}
@@ -150,6 +166,9 @@ This package contains the HTML documentation for %{name}.
 %prep
 %autosetup -p 1
 
+# Remove bundled bstring
+rm -rf subprojects/bstring-*
+
 # Don't build the japanese docs
 sed -i 's\install: true\install: false\' doc/translated/ja/meson.build
 
@@ -166,7 +185,6 @@ done
         -Dwith-overwrite=true                                                  \
         -Dwith-lockfile-path=%{_rundir}/lock/netatalk                          \
         -Dwith-tcp-wrappers=false                                              \
-        -Dwith-dbus-sysconf-path=%{_sysconfdir}/dbus-1/system.d                \
         -Dwith-pkgconfdir-path=%{_sysconfdir}/netatalk                         \
         -Dwith-init-style=systemd                                              \
         -Dwith-init-hooks=false                                                \
@@ -174,6 +192,8 @@ done
         -Dwith-cups=true                                                       \
         -Dwith-tests=true                                                      \
         -Dwith-testsuite=true                                                  \
+        -Dwith-install-hooks=false                                             \
+        -Dwith-dtrace=true                                                     \
         %{?fedora:-Dwith-appletalk=true}
 
 %meson_build
@@ -198,6 +218,9 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %check
 %meson_test
 
+%posttrans
+%{_bindir}/dconf update
+
 %post
 %systemd_post %{name}.service
 
@@ -220,14 +243,14 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 
 %files
 %license COPYING COPYRIGHT
-%doc CONTRIBUTORS.txt NEWS.txt INSTALL.txt README.txt SECURITY.txt CODE_OF_CONDUCT.txt
+%doc CONTRIBUTORS.txt NEWS.txt INSTALL.txt README.txt SECURITY.txt CODE_OF_CONDUCT.txt CONTAINERS.txt
 
 %dir %{_sysconfdir}/netatalk
-%config(noreplace) %{_sysconfdir}/dbus-1/system.d/netatalk-dbus.conf
 %config(noreplace) %{_sysconfdir}/netatalk/afp.conf
 %config(noreplace) %{_sysconfdir}/netatalk/dbus-session.conf
 %config(noreplace) %{_sysconfdir}/netatalk/extmap.conf
 %config(noreplace) %{_sysconfdir}/pam.d/netatalk
+%config %{_sysconfdir}/dconf/profile/netatalk
 
 %{_sbindir}/afpd
 %{_sbindir}/cnid_dbd
@@ -241,11 +264,11 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %{_bindir}/addump
 %{_bindir}/asip-status
 %{_bindir}/dbd
-%{_bindir}/macusers
+%{_libexecdir}/%{name}/fce_ev_script
 
 %dir %{_libdir}/netatalk
 %{_libdir}/netatalk/uams_*.so
-%{_libdir}/libatalk.so.19{,.*}
+%{_libdir}/libatalk.so.22{,.*}
 
 %{_mandir}/man1/nad.1*
 %{_mandir}/man1/afpldaptest.1*
@@ -254,7 +277,6 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %{_mandir}/man1/addump.1*
 %{_mandir}/man1/asip-status.1*
 %{_mandir}/man1/dbd.1*
-%{_mandir}/man1/macusers.1*
 
 %{_mandir}/man5/afp.conf.5*
 %{_mandir}/man5/afp_signature.conf.5*
@@ -265,6 +287,7 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %{_mandir}/man8/cnid_dbd.8*
 %{_mandir}/man8/cnid_metad.8*
 %{_mandir}/man8/netatalk.8*
+%{_mandir}/man8/fce_ev_script.8*
 
 %{_unitdir}/netatalk.service
 
@@ -281,11 +304,6 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %{_includedir}/netatalk/*.h
 %endif
 
-%{_mandir}/man3/atalk_aton.3*
-%{_mandir}/man3/nbp_name.3*
-
-%{_mandir}/man4/atalk.4*
-
 %files afptest
 %license test/testsuite/COPYING
 %{_bindir}/afp_lantest
@@ -294,9 +312,6 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %{_bindir}/afp_speedtest
 %{_bindir}/afparg
 %{_bindir}/fce_listen
-
-%dir %{_datarootdir}/netatalk
-%{_datarootdir}/netatalk/test-data/test431_data
 
 %{_mandir}/man1/afp_lantest.1*
 %{_mandir}/man1/afp_logintest.1*
@@ -359,7 +374,29 @@ rm -rf %{buildroot}%{_pkgdocdir}/DOCKER.txt
 %doc %{_pkgdocdir}/manual
 
 %changelog
-* Sat Jan 24 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.4.1-1
+* Sat Dec 12 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.6.2-1
+- 4.6.2 bugfix and security release
+
+* Thu Dec 03 2026 Jan Grulich <jgrulich@redhat.com> - 5:4.5.2-2
+- Rebuild (CUPS 2.4.20)
+
+* Tue Sep 08 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.5.2-1
+- 4.5.2 release
+
+* Thu Jul 16 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.5.1-1
+- 4.5.1 release
+
+* Thu Jul 16 2026 Fedora Release Engineering <releng@fedoraproject.org> - 5:4.4.3-3
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_45_Mass_Rebuild
+
+* Fri Jun 12 2026 Yaakov Selkowitz <yselkowi@redhat.com> - 5:4.4.3-2
+- Rebuilt for openssl 4.0
+
+* Sat Feb 07 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.4.3-1
+- 4.4.3 release
+- See the github release page for list of many CVEs fixed
+
+* Sat Feb 07 2026 Andrew Bauer <zonexpertconsulting@outlook.com> - 5:4.4.1-1
 - 4.4.1 release
 
 * Fri Jan 16 2026 Fedora Release Engineering <releng@fedoraproject.org> - 5:4.2.4-3
