@@ -4,6 +4,7 @@
 %else
 %global tracker tracker3
 %global trackerdevel tracker3-devel
+%global trackerminers tracker3-miners
 %endif
 
 Name:              netatalk
@@ -37,6 +38,7 @@ BuildRequires:     flex
 BuildRequires:     gcc
 #needed for xapian support
 BuildRequires:     gcc-c++
+BuildRequires:     glibc-common
 BuildRequires:     grep
 BuildRequires:     iniparser-devel
 BuildRequires:     krb5-devel
@@ -64,9 +66,9 @@ BuildRequires:     rpm
 BuildRequires:     sed
 BuildRequires:     systemd
 BuildRequires:     systemtap-sdt-devel
-BuildRequires:     systemtap-sdt-dtrace
 BuildRequires:     %{tracker}
 BuildRequires:     %{trackerdevel}
+%{?trackerminers:BuildRequires:     %{trackerminers}}
 BuildRequires:     xapian-core-devel
 # Needed for tests
 BuildRequires:     perl(FindBin)
@@ -75,6 +77,8 @@ BuildRequires:     perl(Test::More)
 
 Requires:     dconf
 Requires:     python3-dbus
+Requires:     %{tracker}
+%{?trackerminers:Requires:     %{trackerminers}}
 %{?systemd_requires}
 
 # Netatalk /usr/bin/dbd binary conflicts with binary of the same name in jday package
@@ -165,6 +169,9 @@ This package contains the HTML documentation for %{name}.
 
 %prep
 %autosetup -p 1
+
+# strip out non-utf8 characters from the md files to prevent pandoc from failing
+find . -name '*.md' -exec iconv --verbose -f windows-1252 -t utf-8 -c -o {} {} \;
 
 # Remove bundled bstring
 rm -rf subprojects/bstring-*
