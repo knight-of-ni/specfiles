@@ -176,7 +176,6 @@ This package contains the HTML documentation for %{name}.
 find . -name '*.md' -exec iconv --verbose -f UTF-8 -t ASCII//TRANSLIT -c -o {} {} \;
 %endif
 
-
 # Remove bundled bstring
 rm -rf subprojects/bstring-*
 
