@@ -170,8 +170,12 @@ This package contains the HTML documentation for %{name}.
 %prep
 %autosetup -p 1
 
-# strip out non-utf8 characters from the md files to prevent pandoc from failing
-find . -name '*.md' -exec iconv --verbose -f windows-1252 -t utf-8 -c -o {} {} \;
+# The markdown files contain non-ASCII characters that can cause old versions of pandoc to fail
+# This forces all characters to ascii and removes any characters that can't be converted
+%if 0%{?rhel} <= 9
+find . -name '*.md' -exec iconv --verbose -f UTF-8 -t ASCII//TRANSLIT -c -o {} {} \;
+%endif
+
 
 # Remove bundled bstring
 rm -rf subprojects/bstring-*
